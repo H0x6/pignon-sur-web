@@ -490,3 +490,9 @@ Licence : SIL Open Font License 1.1 (texte complet plus haut).
 ==================================================================
 Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl | info@jmsole.cl), with Reserved Font Name "Alfa Slab".
 Licence : SIL Open Font License 1.1 (texte complet plus haut).
+
+==================================================================
+@fontsource-variable/montserrat
+==================================================================
+Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+Licence : SIL Open Font License 1.1 (texte complet plus haut).

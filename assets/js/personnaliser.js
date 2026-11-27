@@ -1,9 +1,11 @@
 /*!
- * personnaliser.js — page « Essayez votre design ».
+ * personnaliser.js — « Essayez votre design » (section #essayer de la page Réalisations).
  * L'aperçu est le vrai site d'exemple (même origine), chargé dans un cadre en mode ?apercu.
  * Le nom, la palette et la couleur d'accent sont appliqués directement dans la page du cadre,
- * puis réappliqués à chaque page visitée dans l'aperçu. L'état tient dans l'adresse de la page
- * (?design=fournil&palette=2&nom=…&accent=…), qu'on peut copier et partager.
+ * puis réappliqués à chaque page visitée dans l'aperçu. Les réglages tiennent dans un lien
+ * (realisations.html?design=fournil&palette=2&nom=…&accent=…#essayer), qu'on peut copier et partager.
+ * L'adresse de la page n'est réécrite qu'une fois l'outil utilisé (ou ouvert avec des réglages),
+ * et l'aperçu ne se charge qu'à l'approche de la section : la page Réalisations reste légère.
  */
 (function () {
   'use strict';
@@ -110,14 +112,18 @@
   // Chaque page visitée dans l'aperçu (les liens du site d'exemple y restent) reçoit les réglages
   iframe.addEventListener('load', appliquer);
 
-  /* L'adresse de la page garde les réglages ----------------------------- */
-  function majAdresse() {
+  /* Le lien de partage garde les réglages --------------------------------- */
+  var utilise = ['design', 'gabarit', 'palette', 'nom', 'accent'].some(function (k) { return q.has(k); });
+  var lienPartage = location.href;
+  function majAdresse(parUtilisateur) {
+    if (parUtilisateur) utilise = true;
     var p = new URLSearchParams();
     p.set('design', state.design);
     p.set('palette', String(state.palette));
     if (state.nom.trim()) p.set('nom', state.nom.trim());
     if (state.accent) p.set('accent', state.accent.slice(1));
-    history.replaceState(null, '', location.pathname + '?' + p.toString());
+    lienPartage = location.origin + location.pathname + '?' + p.toString() + '#essayer';
+    if (utilise) history.replaceState(null, '', location.pathname + '?' + p.toString() + '#essayer');
     var c = new URLSearchParams();
     c.set('gabarit', state.design);
     c.set('palette', String(state.palette));
@@ -126,7 +132,7 @@
     if (state.logo) c.set('logo', '1');
     veux.href = 'contact.html?' + c.toString();
     ouvrir.href = byId(state.design).exemple + '?palette=' + state.palette;
-    lienEmail.href = 'mailto:?subject=' + encodeURIComponent(sujetPartage()) + '&body=' + encodeURIComponent(textePartage() + '\n\n' + location.href);
+    lienEmail.href = 'mailto:?subject=' + encodeURIComponent(sujetPartage()) + '&body=' + encodeURIComponent(textePartage() + '\n\n' + lienPartage);
   }
   function sujetPartage() { return 'Aperçu de notre futur site' + (state.nom.trim() ? ' : ' + state.nom.trim() : ''); }
   function textePartage() {
@@ -182,7 +188,7 @@
     btnRetirer.hidden = false;
     Array.prototype.forEach.call(teintes.querySelectorAll('.cz__teinte'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-teinte') === c)); });
     appliquer();
-    majAdresse();
+    majAdresse(true);
   }
 
   /* Taille de l'écran simulé : 1280 px de large (ordinateur) ou 390 px (téléphone), mis à l'échelle */
@@ -204,22 +210,22 @@
     if (!state.accent) inAccent.value = byId(state.design).palettes[state.palette - 1].accent.toLowerCase();
     renderPalettes();
     charger();
-    majAdresse();
+    majAdresse(true);
   });
-  inNom.addEventListener('input', function () { state.nom = inNom.value.slice(0, 40); appliquer(); majAdresse(); });
+  inNom.addEventListener('input', function () { state.nom = inNom.value.slice(0, 40); appliquer(); majAdresse(true); });
   palBox.addEventListener('change', function (e) {
     if (e.target.name !== 'palette') return;
     state.palette = parseInt(e.target.value, 10);
     if (!state.accent) inAccent.value = byId(state.design).palettes[state.palette - 1].accent.toLowerCase();
     appliquer();
-    majAdresse();
+    majAdresse(true);
   });
   inAccent.addEventListener('input', function () {
     state.accent = inAccent.value.toUpperCase();
     Array.prototype.forEach.call(teintes.querySelectorAll('.cz__teinte'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-teinte') === state.accent)); });
     btnRetirer.hidden = false;
     appliquer();
-    majAdresse();
+    majAdresse(true);
   });
   btnRetirer.addEventListener('click', function () {
     state.accent = null;
@@ -227,7 +233,7 @@
     btnRetirer.hidden = true;
     inAccent.value = byId(state.design).palettes[state.palette - 1].accent.toLowerCase();
     appliquer();
-    majAdresse();
+    majAdresse(true);
     inAccent.focus();
   });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
@@ -246,7 +252,7 @@
         liste.innerHTML = cs.map(function (c) { return '<button class="cz__teinte" type="button" data-teinte="' + c + '" aria-pressed="false"><span style="background:' + c + '"></span>' + c + '</button>'; }).join('');
         teintes.hidden = !cs.length;
         if (cs.length) choisirTeinte(cs[0]);
-        else { appliquer(); majAdresse(); }
+        else { appliquer(); majAdresse(true); }
         mesure('Logo essayé', { couleurs: String(cs.length) });
       };
       img.onerror = function () { verif.textContent = 'Cette image n\'a pas pu être lue. Essayez un fichier PNG ou JPEG.'; };
@@ -262,7 +268,7 @@
   if (navigator.share) {
     btnPartager.hidden = false;
     btnPartager.addEventListener('click', function () {
-      navigator.share({ title: sujetPartage(), text: textePartage(), url: location.href }).then(function () { mesure('Aperçu partagé', { moyen: 'partage', design: state.design }); }, function () {});
+      navigator.share({ title: sujetPartage(), text: textePartage(), url: lienPartage }).then(function () { mesure('Aperçu partagé', { moyen: 'partage', design: state.design }); }, function () {});
     });
   }
 
@@ -279,8 +285,8 @@
 
   copier.addEventListener('click', function () {
     var done = function () { copie.textContent = 'Lien copié.'; mesure('Aperçu partagé', { moyen: 'lien copié', design: state.design }); setTimeout(function () { copie.textContent = ''; }, 2500); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(done, function () { copie.textContent = location.href; });
-    else copie.textContent = location.href;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lienPartage).then(done, function () { copie.textContent = lienPartage; });
+    else copie.textContent = lienPartage;
   });
 
   /* Démarrage ------------------------------------------------------------- */
@@ -292,6 +298,11 @@
   btnRetirer.hidden = !state.accent;
   root.hidden = false;
   echelle();
-  charger();
   majAdresse();
+  // L'aperçu (un site complet) ne se charge qu'à l'approche de la section
+  if (utilise || location.hash === '#essayer' || !('IntersectionObserver' in window)) charger();
+  else {
+    var guet = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { guet.disconnect(); charger(); } }, { rootMargin: '900px 0px' });
+    guet.observe(root);
+  }
 })();

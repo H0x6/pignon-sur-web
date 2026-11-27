@@ -1,5 +1,6 @@
 /*!
- * diagnostic.js — autodiagnostic : compte les réponses « non » et propose la suite.
+ * diagnostic.js — autodiagnostic (page Contact, bloc repliable #diagnostic) :
+ * compte les réponses « non », puis ajoute le résultat au message du formulaire de la même page.
  */
 (function () {
   'use strict';
@@ -13,6 +14,17 @@
   var timer = 0;
 
   var UI = window.PSW_UI || { tick: function () {} };
+  var pli = document.getElementById('diagnostic');
+  var demande = document.getElementById('form-maquette');
+  var resume = '';
+
+  // Le bloc s'ouvre tout seul quand on arrive par un lien vers #diagnostic
+  function ouvrirSiDemande() { if (pli && pli.tagName === 'DETAILS' && location.hash === '#diagnostic') pli.open = true; }
+  ouvrirSiDemande();
+  window.addEventListener('hashchange', ouvrirSiDemande);
+  Array.prototype.forEach.call(document.querySelectorAll('a[href="#diagnostic"]'), function (a) {
+    a.addEventListener('click', function () { if (pli && pli.tagName === 'DETAILS') pli.open = true; });
+  });
 
   function update(e) {
     var answered = 0, bad = [];
@@ -35,12 +47,24 @@
     out.verdict.textContent = verdict;
     out.list.innerHTML = '';
     bad.forEach(function (b) { var li = document.createElement('li'); li.textContent = b.charAt(0).toUpperCase() + b.slice(1); out.list.appendChild(li); });
-    var p = new URLSearchParams();
-    if (answered) p.set('diagnostic', n + ' point' + (n > 1 ? 's' : '') + ' à revoir' + (n ? ' (' + bad.join(', ') + ')' : ''));
-    cta.setAttribute('href', 'contact.html' + (answered ? '?' + p.toString() : ''));
+    resume = answered ? n + ' point' + (n > 1 ? 's' : '') + ' à revoir' + (n ? ' (' + bad.join(', ') + ')' : '') : '';
     clearTimeout(timer);
     timer = setTimeout(function () { live.textContent = answered ? n + ' ' + out.scoreLabel.textContent + ' sur ' + answered + ' réponses.' : ''; }, 350);
   }
+  // « Ajouter à ma demande » : le résultat va dans le message du formulaire, juste au-dessus
+  cta.addEventListener('click', function (e) {
+    if (!demande) return;
+    e.preventDefault();
+    var msg = demande.elements.message;
+    if (resume) {
+      var ligne = 'Résultat de mon autodiagnostic : ' + resume + '.';
+      var reste = msg.value.replace(/^Résultat de mon autodiagnostic : .*\n*/, '');
+      msg.value = ligne + '\n\n' + reste;
+    }
+    demande.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    msg.focus({ preventScroll: true });
+    msg.setSelectionRange(msg.value.length, msg.value.length);
+  });
   form.addEventListener('change', update);
   form.addEventListener('submit', function (e) { e.preventDefault(); });
   update();

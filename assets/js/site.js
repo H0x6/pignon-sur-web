@@ -143,6 +143,10 @@
     doc.addEventListener('click', function (e) {
       if (isOpen() && !nav.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
     });
+    // Un lien du menu vers une section de la page (Comment ça marche, sur l'accueil) referme le menu
+    nav.addEventListener('click', function (e) {
+      if (isOpen() && e.target.closest && e.target.closest('a[href]')) setOpen(false, false, true);
+    });
     nav.addEventListener('focusout', function (e) {
       if (isOpen() && e.relatedTarget && !nav.contains(e.relatedTarget) && e.relatedTarget !== toggle) setOpen(false, false, true);
     });
@@ -169,6 +173,15 @@
     doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && subOpen()) setSub(false, true, true); });
     subItem.addEventListener('focusout', function (e) { if (subOpen() && e.relatedTarget && !subItem.contains(e.relatedTarget)) setSub(false, false, true); });
   }
+
+  /* Lien vers une question précise (index.html#question-domaine) : la question s'ouvre */
+  function ouvrirCible() {
+    var id = location.hash.slice(1);
+    var el = id ? doc.getElementById(decodeURIComponent(id)) : null;
+    if (el && el.tagName === 'DETAILS') el.open = true;
+  }
+  ouvrirCible();
+  window.addEventListener('hashchange', ouvrirCible);
 
   /* Volets (FAQ…) ouverts au clavier : instantanés ------------------- */
   doc.addEventListener('click', function (e) {

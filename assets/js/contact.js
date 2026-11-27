@@ -1,6 +1,6 @@
 /*!
  * contact.js — formulaire « Demander ma maquette ».
- * Préremplissage depuis la page « Essayez votre design », validation accessible,
+ * Préremplissage depuis « Essayez votre design » (Réalisations) et les tarifs, validation accessible,
  * envoi par fetch vers formEndpoint, ou repli par e-mail prérempli.
  */
 (function () {
@@ -71,7 +71,7 @@
         (nomParam ? '<dt>Nom</dt><dd>' + R(nomParam) + '</dd>' : '');
       var back = new URLSearchParams(q.toString());
       back.delete('gabarit'); back.set('design', tpl.id);
-      card.querySelector('[data-edit]').setAttribute('href', 'personnaliser.html?' + back.toString());
+      card.querySelector('[data-edit]').setAttribute('href', 'realisations.html?' + back.toString() + '#essayer');
       card.hidden = false;
     }
   }

@@ -501,6 +501,40 @@
         el.setAttribute('data-etat', st.etat);
         el.hidden = false;
       });
+      // Plusieurs boutiques : ouvert ou fermé, boutique par boutique (ses horaires, ses jours fériés, les congés communs)
+      each(doc.querySelectorAll('[data-pv-statut-mag]'), function (el) {
+        var m;
+        try { m = JSON.parse(el.getAttribute('data-pv-statut-mag')); } catch (err) { return; }
+        var inf = {};
+        for (var k in INFOS) if (Object.prototype.hasOwnProperty.call(INFOS, k)) inf[k] = INFOS[k];
+        inf.semaine = m.semaine; inf.alsace = m.alsace;
+        var s = HO.statut(inf, LANG);
+        if (!s) { el.hidden = true; return; }
+        el.textContent = s.texte;
+        el.setAttribute('data-etat', s.etat);
+        el.hidden = false;
+      });
+      // Plats du jour de la semaine : celui d'aujourd'hui est mis en avant, pendant la semaine indiquée
+      each(doc.querySelectorAll('[data-pv-semaine]'), function (sec) {
+        var du = sec.getAttribute('data-du'), au = sec.getAttribute('data-au');
+        var cetteSemaine = (!du || n.iso >= du) && (!au || n.iso <= au);
+        var jour = HO.jourSemaine(n.iso);
+        each(sec.querySelectorAll('[data-pv-plat-jour]'), function (li) {
+          var auj = cetteSemaine && +li.getAttribute('data-pv-plat-jour') === jour;
+          li.classList.toggle('pv-plat--auj', auj);
+          if (auj) li.setAttribute('aria-current', 'date'); else li.removeAttribute('aria-current');
+          var b = li.querySelector('.pv-plat-auj');
+          if (b) b.hidden = !auj;
+        });
+      });
+      // Compte à rebours (« encore 58 jours ») jusqu'à une date limite, la date comprise
+      each(doc.querySelectorAll('[data-pv-compte]'), function (el) {
+        var f = String(el.getAttribute('data-pv-compte')).split('-'), a = n.iso.split('-');
+        var j = Math.round((Date.UTC(+f[0], +f[1] - 1, +f[2]) - Date.UTC(+a[0], +a[1] - 1, +a[2])) / 864e5);
+        if (!(j >= 0)) { el.hidden = true; return; }
+        var c = el.querySelector('[data-pv-compte-n]');
+        if (c) { c.textContent = (j === 0 ? el.getAttribute('data-zero') : j === 1 ? el.getAttribute('data-un') : String(el.getAttribute('data-plus') || '').replace('{n}', j)) || ''; c.hidden = !c.textContent; }
+      });
       // Annonce en haut des pages
       var a = I.annonce || {};
       each(doc.querySelectorAll('[data-pv-annonce]'), function (el) {
@@ -911,7 +945,8 @@
     } else if (errP) errP.hidden = true;
     if (bad.length) {
       say(bad.length === 1 ? TXT.unChamp : bad.length + ' ' + TXT.champs);
-      if (bad[0]) bad[0].focus();
+      // Un design en plusieurs étapes affiche celle du champ à corriger avant que le focus y aille
+      if (bad[0]) { try { form.dispatchEvent(new CustomEvent('pv:invalide', { detail: { champ: bad[0] } })); } catch (err) { /* ancien navigateur */ } bad[0].focus(); }
       return;
     }
     if (form.elements._gotcha && form.elements._gotcha.value) { say(TXT.merci); form.reset(); return; }
@@ -924,11 +959,14 @@
       quand = (opt ? opt.text : '') + ', ' + (form.elements.heure.options[form.elements.heure.selectedIndex] || {}).text;
       form.elements.commande.value = r.lignes.join('\n') + (r.total ? '\n' + TXT.total + ' ' + prixFr(r.total) + (r.poids ? ' ' + TXT.poids : '') : '') + '\n' + TXT.retrait + ' : ' + quand;
     }
-    if (form.elements._subject) form.elements._subject.value = (commande ? TXT.sujetCommande + ' ' + quand : TXT.sujet) + ' (' + ref + ')';
+    if (form.elements._subject) form.elements._subject.value = (commande ? TXT.sujetCommande + ' ' + quand : form.getAttribute('data-sujet') || TXT.sujet) + ' (' + ref + ')';
 
     // Confirmation à l'écran : le client voit ce qu'il a commandé et quand passer
     var confirmer = function (emailParti) {
-      if (!commande) { say(TXT.merci + ' ' + TXT.reference + ' ' + ref + '.'); form.reset(); attempted = false; return; }
+      if (!commande) {
+        try { form.dispatchEvent(new CustomEvent('pv:envoye', { detail: { reference: ref, accuse: !!emailParti } })); } catch (err) { /* ancien navigateur */ }
+        say(TXT.merci + ' ' + TXT.reference + ' ' + ref + '.'); form.reset(); attempted = false; return;
+      }
       var box = doc.createElement('div');
       box.className = 'pv-ret-ok';
       box.tabIndex = -1;
@@ -950,8 +988,15 @@
 
     var data = new URLSearchParams(new FormData(form));
     if (!endpoint) {
-      var body = [];
-      data.forEach(function (v, k) { if (k.charAt(0) !== '_' && k !== 'consentement' && k !== 'form-name' && !/^q\d+$/.test(k) && v) body.push(k.charAt(0).toUpperCase() + k.slice(1) + ' : ' + v); });
+      var body = [], ligneDe = {};
+      // Cases à cocher multiples (« travaux[] ») : une seule ligne, valeurs séparées par des virgules
+      data.forEach(function (v, k) {
+        if (k.charAt(0) === '_' || k === 'consentement' || k === 'form-name' || /^q\d+$/.test(k) || !v) return;
+        k = k.replace(/\[\]$/, '');
+        if (ligneDe[k] != null) { body[ligneDe[k]] += ', ' + v; return; }
+        ligneDe[k] = body.length;
+        body.push(k.charAt(0).toUpperCase() + k.slice(1) + ' : ' + v);
+      });
       window.location.href = 'mailto:' + email + '?subject=' + encodeURIComponent(form.elements._subject ? form.elements._subject.value : TXT.sujet) + '&body=' + encodeURIComponent(body.join('\n'));
       say(TXT.messagerie);
       return;
@@ -962,8 +1007,17 @@
     submit.textContent = TXT.envoi;
     var entetes = { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' };
     // Envoi par le PHP du site (même adresse) : en-tête qui bloque les envois depuis un autre site
-    if (!/^https?:/i.test(endpoint)) entetes['X-PSW'] = '1';
-    fetch(endpoint, { method: 'POST', headers: entetes, body: data.toString() })
+    var memeSite = !/^https?:/i.test(endpoint);
+    if (memeSite) entetes['X-PSW'] = '1';
+    // Un design peut fournir le corps de la requête (form.pvCorps : promesse d'un FormData, avec des photos
+    // jointes) : envoi « multipart », seulement vers le PHP du site, qui sait recevoir des fichiers
+    var corps = memeSite && typeof form.pvCorps === 'function' ? form.pvCorps(data) : null;
+    Promise.resolve(corps)
+      .then(function (fd) {
+        if (!fd) return fetch(endpoint, { method: 'POST', headers: entetes, body: data.toString() });
+        delete entetes['Content-Type'];
+        return fetch(endpoint, { method: 'POST', headers: entetes, body: fd });
+      })
       .then(function (rep) {
         if (!rep.ok) throw new Error(rep.status);
         return rep.json().catch(function () { return {}; });
